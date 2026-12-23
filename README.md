@@ -19,6 +19,29 @@ See the [NZB Monkey Go Wiki](https://github.com/Tensai75/nzb-monkey-go/wiki) for
 Note that directsearch requires the NZBLNK to include the news groups (parameter 'g') and an additional parameter for the date ('d') when the post was uploaded to the Usenet.
 Parameter 'd' can be provided either in the format 'DD.MM.YYYY' or as an unix timestamp.
 
+## Web interface
+
+Start the monkey with `--webui` to run it as a small server instead of a one-shot command:
+
+```
+nzb-monkey-go --webui                         # listens on http://127.0.0.1:7999
+nzb-monkey-go --webui --listen 0.0.0.0:7999   # reachable from other devices
+```
+
+The web interface queues any number of NZBLNKs and processes them one after the other, shows the progress and log of the current scan (including the message scan of the direct search), keeps a history of finished jobs, and lets you edit the configuration in the browser (as a form or as the raw file). Configuration changes apply to the next job.
+
+NZBLNKs can be added in the browser or via webhook with `POST /api/queue`:
+
+```
+curl -X POST http://127.0.0.1:7999/api/queue \
+  -H "Content-Type: application/json" \
+  -d '{"nzblnks": ["nzblnk://?t=...&h=..."], "category": "movies"}'
+```
+
+The endpoint also accepts form data or query parameters (`nzblnk`, repeatable, and `category`) and plain text with one NZBLNK per line. Other endpoints: `GET /api/status`, `GET|DELETE /api/jobs/{id}` (deleting the running job cancels it), `DELETE /api/history`, `GET|PUT /api/config`.
+
+Settings are in the `[WEBUI]` section of the configuration file (`host`, `port`, `username`, `password`, `api_key`, `history`). Without credentials, the web interface only accepts requests addressed to an IP address or `localhost`. Set a username and password before making it reachable from other devices. The API key can be sent as header `X-Api-Key` or as query parameter `apikey`, for webhook senders that cannot use basic auth. In the web interface, manual category selection is not available and a missing NZB save path is created automatically.
+
 ![Monkey-Gif](https://github.com/Tensai75/nzb-monkey-go/raw/main/resources/nzbmonkey-go.gif)
 
 ## Windows and Linux binaries

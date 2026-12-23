@@ -34,6 +34,12 @@ func checkCategories() string {
 		return ""
 	}
 
+	if conf.General.Categorize == "manual" && !interactive {
+		fmt.Println()
+		Log.Warn("Manual category selection is not available in the web interface")
+		return ""
+	}
+
 	if conf.General.Categorize == "manual" && targets[conf.General.Target].getCategories != nil {
 		fmt.Println()
 		Log.Info("Manual category selection")

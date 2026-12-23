@@ -175,5 +175,20 @@ show_counter = true
 # Only allow one instance of the direct search to run at the same time
 # (prevents too many connection errors if more than one search is started at the same time)
 one_instance_only = true
+
+# Settings for the web interface (start nzb-monkey-go with --webui)
+[WEBUI]
+# Address to listen on. Use "0.0.0.0" to make the web interface reachable from other devices
+# (if you do, set a username and password!)
+host = "127.0.0.1"
+# Port to listen on
+port = 7999
+# Username and password for the web interface (basic auth, leave empty to disable)
+username = ""
+password = ""
+# API key for webhooks (pass as header "X-Api-Key" or as query parameter "apikey", leave empty to disable)
+api_key = ""
+# Number of finished jobs to keep in the history
+history = 50
 `, "\n")
 }

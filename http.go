@@ -35,8 +35,9 @@ func postURLWithHeaders(rawURL string, body io.Reader, contentType string, heade
 }
 
 // doRequest is the core HTTP helper. It executes the request using the provided client.
+// The request is aborted when the search is cancelled.
 func doRequest(client *http.Client, method string, rawURL string, body io.Reader, contentType string, headers map[string]string) ([]byte, error) {
-	req, err := http.NewRequest(method, rawURL, body)
+	req, err := http.NewRequestWithContext(searchCtx, method, rawURL, body)
 	if err != nil {
 		return nil, err
 	}

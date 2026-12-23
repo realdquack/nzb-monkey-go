@@ -2,6 +2,8 @@
 
 #### latest
 
+- webui: new web interface (`--webui`) with a webhook queue for multiple NZBLNKs, progress of the current scan and configuration editing in the browser (new config section `[WEBUI]`)
+- general: fix: goroutines of the NNTP pool monitoring are no longer leaked on every direct search
 - directsearch: fix: better handling of overview timeouts and cancellation
 - general: update dependencies and Go version to 1.26.0
 

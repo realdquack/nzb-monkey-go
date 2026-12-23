@@ -28,6 +28,8 @@ type Args struct {
 	Config      string   `arg:"--config" help:"path to the config file"`
 	Debug       bool     `arg:"--debug" help:"logs output to log file"`
 	Register    bool     `arg:"--register" help:"register the NZBLNK protocol"`
+	WebUI       bool     `arg:"--webui" help:"start the web interface (webhook queue, progress and configuration)"`
+	Listen      string   `arg:"--listen" help:"address for the web interface, e.g. 127.0.0.1:7999 (overrides the [WEBUI] settings)"`
 }
 
 // version information
@@ -81,91 +83,105 @@ func checkArguments() {
 		exit(0)
 	}
 
+	// the web interface receives its NZBLNKs from the queue
+	if args.WebUI {
+		return
+	}
+
 	if args.Header == "" && args.Nzblnk == "" {
 		writeUsage(argParser)
 		Log.Error("You must provide either --subject or a NZBLNK URI")
 		exit(1)
 	}
 
+	if err := prepareArgs(&args.Args); err != nil {
+		writeUsage(argParser)
+		Log.Error(err.Error())
+		exit(1)
+	}
+
+}
+
+// prepareArgs parses the NZBLNK (if provided) and the date of a and fills in the derived values.
+// Values already set in a have precedence over the parameters of the NZBLNK.
+func prepareArgs(a *Args) error {
+
 	// parse nzblink if provided
 	isNzblnk := false
-	if args.Nzblnk != "" {
-		if nzblnk, err := url.Parse(args.Nzblnk); err == nil {
+	if a.Nzblnk != "" {
+		if nzblnk, err := url.Parse(a.Nzblnk); err == nil {
 			if query, err := url.ParseQuery(nzblnk.RawQuery); err == nil {
-				if h := query.Get("h"); h != "" && args.Header == "" {
-					args.Header = strings.TrimSpace(h)
+				if h := query.Get("h"); h != "" && a.Header == "" {
+					a.Header = strings.TrimSpace(h)
 				} else {
-					writeUsage(argParser)
-					Log.Error("Invalid NZBLNK URI: missing 'h' parameter")
-					exit(1)
+					return fmt.Errorf("Invalid NZBLNK URI: missing 'h' parameter")
 				}
-				if t := query.Get("t"); t != "" && args.Title == "" {
-					args.Title = strings.TrimSpace(t)
+				if t := query.Get("t"); t != "" && a.Title == "" {
+					a.Title = strings.TrimSpace(t)
 				}
-				if p := query.Get("p"); p != "" && args.Password == "" {
-					args.Password = strings.TrimSpace(p)
+				if p := query.Get("p"); p != "" && a.Password == "" {
+					a.Password = strings.TrimSpace(p)
 				}
-				if query.Get("g") != "" && args.Groups == nil {
+				if query.Get("g") != "" && a.Groups == nil {
 					for _, group := range query["g"] {
 						if strings.Contains(group, ",") || strings.Contains(group, ";") || strings.Contains(group, " ") {
 							divider := regexp.MustCompile(` *[,; ] *`)
 							for _, splitGroup := range divider.Split(group, -1) {
-								args.Groups = append(args.Groups, strings.TrimSpace(splitGroup))
+								a.Groups = append(a.Groups, strings.TrimSpace(splitGroup))
 							}
 						} else {
-							args.Groups = append(args.Groups, strings.TrimSpace(group))
+							a.Groups = append(a.Groups, strings.TrimSpace(group))
 						}
 					}
 				}
-				if d := query.Get("d"); d != "" && args.Date == "" {
+				if d := query.Get("d"); d != "" && a.Date == "" {
 					isNzblnk = true
-					args.Date = strings.TrimSpace(d)
+					a.Date = strings.TrimSpace(d)
 				}
 			}
 		}
 	}
 
 	// date argument needs to be parsed because it can have two formats
-	if args.Date != "" {
+	if a.Date != "" {
 		dateRegexDate := regexp.MustCompile(`^[0-3]\d\.[0-1]\d\.(?:19|20)\d\d$`)
 		dateRegexTimestamp := regexp.MustCompile(`^[1-9]\d{9}$`)
 		var parseError error
-		if match := dateRegexDate.FindStringIndex(args.Date); match != nil {
+		if match := dateRegexDate.FindStringIndex(a.Date); match != nil {
 			var date time.Time
 			zone, _ := time.Now().Zone()
-			if date, parseError = time.Parse("02.01.2006 MST", fmt.Sprintf("%s %s", args.Date, zone)); parseError == nil {
-				args.UnixDate = date.Unix()
+			if date, parseError = time.Parse("02.01.2006 MST", fmt.Sprintf("%s %s", a.Date, zone)); parseError == nil {
+				a.UnixDate = date.Unix()
 			}
-		} else if match := dateRegexTimestamp.FindStringIndex(args.Date); match != nil {
-			args.UnixDate, parseError = strconv.ParseInt(args.Date, 10, 64)
-			args.IsTimestamp = true
+		} else if match := dateRegexTimestamp.FindStringIndex(a.Date); match != nil {
+			a.UnixDate, parseError = strconv.ParseInt(a.Date, 10, 64)
+			a.IsTimestamp = true
 		} else {
 			parseError = fmt.Errorf("ERROR")
 		}
-		if parseError != nil || args.UnixDate == 0 {
+		if parseError != nil || a.UnixDate == 0 {
 			if isNzblnk {
 				Log.Warn("Invalid NZBLNK URI: invalid input for parameter 'd'")
 			} else {
-				writeUsage(argParser)
-				Log.Error("Invalid input for --date")
-				exit(1)
+				return fmt.Errorf("Invalid input for --date")
 			}
 		}
 	}
 
 	// set title to header if empty
-	if args.Title == "" {
-		args.Title = args.Header
+	if a.Title == "" {
+		a.Title = a.Header
 	}
 
 	// replace a.b. in groups
-	for i, group := range args.Groups {
-		args.Groups[i] = strings.Replace(group, "a.b.", "alt.binaries.", 1)
+	for i, group := range a.Groups {
+		a.Groups[i] = strings.Replace(group, "a.b.", "alt.binaries.", 1)
 	}
 
 	// unescape title
-	args.Title = html.UnescapeString(args.Title)
+	a.Title = html.UnescapeString(a.Title)
 
+	return nil
 }
 
 func writeUsage(parser *parser.Parser) {

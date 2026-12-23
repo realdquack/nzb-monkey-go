@@ -20,6 +20,9 @@ type Logger struct {
 
 // global error logger variables
 var (
+	// logHook, if set, additionally receives every log entry except debug entries (without ANSI codes)
+	logHook func(logType string, text string)
+
 	logFile *os.File
 	logger  *log.Logger
 	Log     = Logger{
@@ -53,6 +56,10 @@ func logDebug(logText string, vars ...interface{}) {
 }
 
 func logEntry(logType string, logText string, vars ...interface{}) {
+
+	if hook := logHook; hook != nil && logType != "debug" {
+		hook(logType, stripansi.Strip(strings.Trim(fmt.Sprintf(logText, vars...), "\n")))
+	}
 
 	// init logger if nil
 	if args.Debug && logFile == nil {

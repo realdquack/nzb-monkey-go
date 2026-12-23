@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -41,6 +43,16 @@ var (
 	yellow                    = color.New(color.FgYellow).SprintFunc()
 	green                     = color.New(color.FgGreen).SprintFunc()
 	blue                      = color.New(color.FgCyan).SprintFunc()
+
+	// searchCtx is cancelled to abort the running search (used by the web interface)
+	searchCtx = context.Background()
+	// interactive is false if no user is available on stdin to answer prompts (web interface)
+	interactive = true
+	// nzbHandled is set once a NZB file was passed to the targets, nzbHandledErr holds the result
+	nzbHandled    bool
+	nzbHandledErr error
+
+	errNoResults = errors.New("no results found")
 )
 
 func init() {
@@ -89,7 +101,29 @@ func main() {
 	setConfPath()
 	checkForConfig()
 	checkArguments()
-	loadConfig()
+	if err := loadConfig(); err != nil {
+		Log.Error(err.Error())
+		exit(1)
+	}
+
+	if args.WebUI {
+		startWebUI()
+		return
+	}
+
+	if err := search(); err != nil {
+		exit(1)
+	}
+	exit(0)
+}
+
+// search runs the configured search engines for the current arguments and passes the
+// (best) NZB file found to the targets. It returns an error if no NZB file was found
+// or if passing it to a target failed.
+func search() error {
+
+	results = results[:0]
+	nzbHandled, nzbHandledErr = false, nil
 
 	fmt.Println()
 	Log.Info("Arguments provided:")
@@ -120,11 +154,21 @@ func main() {
 	}
 
 	for _, name := range conf.Searchengines {
+		if err := searchCtx.Err(); err != nil {
+			return err
+		}
 		fmt.Println()
 		Log.Info("Searching on %s ...", searchEngines[name].name)
+		progress.setEngine(searchEngines[name].name)
 		if err := searchEngines[name].search(searchEngines[name], searchEngines[name].name); err != nil {
 			Log.Warn(err.Error())
 		}
+		if nzbHandled {
+			return nzbHandledErr
+		}
+	}
+	if err := searchCtx.Err(); err != nil {
+		return err
 	}
 
 	if len(results) > 0 && conf.Nzbcheck.BestNZB {
@@ -138,12 +182,11 @@ func main() {
 			// ... and then by segments missing
 			return results[i].SegmentsMissingPercent < results[j].SegmentsMissingPercent
 		})
-		processFoundNzb(&results[0])
-	} else {
-		fmt.Println()
-		Log.Error("No results found for header '%s'", args.Header)
-		exit(1)
+		return processFoundNzb(&results[0])
 	}
+	fmt.Println()
+	Log.Error("No results found for header '%s'", args.Header)
+	return errNoResults
 }
 
 func prettyByteSize(b int) string {
@@ -158,6 +201,10 @@ func prettyByteSize(b int) string {
 }
 
 func processResult(nzb *nzbparser.Nzb, name string) {
+	// a NZB file was already passed to the targets
+	if nzbHandled {
+		return
+	}
 	result := Result{
 		SearchEngine:           name,
 		Nzb:                    nzb,
@@ -183,7 +230,8 @@ func processResult(nzb *nzbparser.Nzb, name string) {
 
 	if !conf.Nzbcheck.SkipFailed || (result.FilesComplete && result.SegmentsComplete) {
 		if !conf.Nzbcheck.BestNZB || (result.FilesMissing == 0 && result.SegmentsMissing == 0) {
-			processFoundNzb(&result)
+			nzbHandledErr = processFoundNzb(&result)
+			nzbHandled = true
 		} else {
 			results = append(results, result)
 		}
@@ -192,7 +240,8 @@ func processResult(nzb *nzbparser.Nzb, name string) {
 	}
 }
 
-func processFoundNzb(nzb *Result) {
+// processFoundNzb passes the NZB file to all configured targets.
+func processFoundNzb(nzb *Result) error {
 	Log.Info("Using NZB file from %s", nzb.SearchEngine)
 	if !nzb.FilesComplete || !nzb.SegmentsComplete {
 		Log.Warn("NZB file is probably incomplete!")
@@ -206,25 +255,19 @@ func processFoundNzb(nzb *Result) {
 	if args.Password != "" {
 		nzb.Nzb.Meta["password"] = html.EscapeString(args.Password)
 	}
-	var err error
-	var nzbfile string
-	var hasError bool
-	if nzbfile, err = nzbparser.WriteString(nzb.Nzb); err == nil {
-		for _, target := range conf.General.Targets {
-			if err = targets[target].push(nzbfile, category); err != nil {
-				Log.Error(err.Error())
-				hasError = true
-			}
-		}
-	} else {
+	nzbfile, err := nzbparser.WriteString(nzb.Nzb)
+	if err != nil {
 		Log.Error(err.Error())
-		hasError = true
+		return err
 	}
-	if hasError {
-		exit(1)
-	} else {
-		exit(0)
+	var pushErrors []error
+	for _, target := range conf.General.Targets {
+		if err = targets[target].push(nzbfile, category); err != nil {
+			Log.Error(err.Error())
+			pushErrors = append(pushErrors, fmt.Errorf("%s: %w", targets[target].name, err))
+		}
 	}
+	return errors.Join(pushErrors...)
 }
 
 // always use exit function to terminate

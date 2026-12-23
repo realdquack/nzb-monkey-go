@@ -82,16 +82,18 @@ func nzbdirectsearch(engine SearchEngine, name string) error {
 		defer lock.Unlock()
 	}
 
+	// initialize direct search context (cancelled when the search is aborted)
+	directSearchCtx, directSearchCtxCancel := context.WithCancel(searchCtx)
+	defer directSearchCtxCancel()
+
 	// initialize nntp pool
-	if err := initNntpPool(); err != nil {
+	if err := initNntpPool(directSearchCtx); err != nil {
 		return err
 	} else {
 		defer pool.Close()
 	}
 
 	// initialize direct search
-	directSearchCtx, directSearchCtxCancel := context.WithCancel(context.Background())
-	defer directSearchCtxCancel()
 	directSearch, err = nntpDirectSearch.New(pool, directSearchCtx)
 	if err != nil {
 		return err
@@ -126,11 +128,18 @@ func nzbdirectsearch(engine SearchEngine, name string) error {
 
 	// iterate over groups
 	for i, group := range args.Groups {
+		if err := directSearchCtx.Err(); err != nil {
+			return err
+		}
+		if nzbHandled {
+			return nil
+		}
 		if i > 0 && conf.Directsearch.FirstGroupOnly && searchInGroupError == nil {
 			Log.Info("Skipping other groups based on config settings.")
 			return nil
 		}
 		Log.Info("Searching in group '%s' ...", group)
+		progress.setGroup(group)
 		searchInGroupError = nil
 
 		nzbFiles, searchInGroupError := searchInGroup(group)
@@ -247,8 +256,10 @@ func scanForBoundaries() (nntpDirectSearch.BoundariesScannerResult, error) {
 		progressbar.OptionShowElapsedTimeOnFinish(),
 		progressbar.OptionUseANSICodes(conf.Directsearch.UseANSICodes),
 	)
+	progress.startPhase("Scanning for first and last message", int64(maxIterations))
 	iterationFunc := func() {
 		bar.Add(1)
+		progress.add(1)
 	}
 
 	// scan for boundaries
@@ -281,8 +292,10 @@ func scanForHeader(boundaries nntpDirectSearch.BoundariesScannerResult) ([]*nzbp
 		progressbarOptions = append(progressbarOptions, progressbar.OptionShowCount())
 	}
 	bar := progressbar.NewOptions(maxIterations, progressbarOptions...)
+	progress.startPhase("Scanning messages", int64(maxIterations))
 	iterationFunc := func() {
 		bar.Add(1)
+		progress.add(1)
 	}
 
 	// scan for header
