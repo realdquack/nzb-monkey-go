@@ -140,7 +140,7 @@ var (
 
 // loadConfig loads the configuration file into the global conf variable.
 func loadConfig() error {
-	c, err := parseConfig(confPath, Log.Warn)
+	c, err := parseConfig(confFile, Log.Warn)
 	if err != nil {
 		return err
 	}

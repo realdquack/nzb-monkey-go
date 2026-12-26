@@ -111,12 +111,12 @@ const testNzb = `<?xml version="1.0" encoding="UTF-8"?>
 func setupWebUITest(t *testing.T, settings WebUI, engine func(header string) error) (*webUI, *httptest.Server, *[]string) {
 	t.Helper()
 	dir := t.TempDir()
-	confPath = filepath.Join(dir, "config.txt")
+	confFile = filepath.Join(dir, "config.txt")
 	cfg := strings.Replace(defaultConfig(), "nzbindex = 1\n", "nzbindex = 1\nfake = 1\n", 1)
 	for _, e := range []string{"nzbindex = 1", "nzbking = 2", "binsearch = 3", "easynews = 4", "directsearch = 5"} {
 		cfg = strings.Replace(cfg, e, e[:strings.Index(e, "=")]+"= 0", 1)
 	}
-	if err := os.WriteFile(confPath, []byte(cfg), 0600); err != nil {
+	if err := os.WriteFile(confFile, []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -271,7 +271,7 @@ func TestWebUIConfigEndpoint(t *testing.T) {
 	if code, data := put(`{"values": {"GENERAL": {"success_wait_time": "7"}}}`, "application/json"); code != http.StatusOK {
 		t.Fatalf("save failed: %d %v", code, data)
 	}
-	saved, _ := os.ReadFile(confPath)
+	saved, _ := os.ReadFile(confFile)
 	if !strings.Contains(string(saved), "success_wait_time = 7\n") {
 		t.Errorf("value not saved")
 	}

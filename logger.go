@@ -24,9 +24,9 @@ var (
 	// logHook, if set, additionally receives every log entry except debug entries (without ANSI codes)
 	logHook func(logType string, text string)
 
-	logFile *os.File
-	logger  *log.Logger
-	Log     = Logger{
+	loggerFile *os.File
+	logger     *log.Logger
+	Log        = Logger{
 		Error: logError,
 		Warn:  logWarn,
 		Info:  logInfo,
@@ -60,7 +60,7 @@ func logEntry(logType string, logText string, vars ...interface{}) {
 	message := fmt.Sprintf(logText, vars...)
 
 	if hook := logHook; hook != nil && logType != "debug" {
-		hook(logType, stripansi.Strip(strings.Trim(fmt.Sprintf(logText, vars...), "\n")))
+		hook(logType, stripansi.Strip(strings.Trim(message, "\n")))
 	}
 
 	// init logger if nil

@@ -561,13 +561,13 @@ type configResponse struct {
 }
 
 func (w *webUI) handleGetConfig(rw http.ResponseWriter, r *http.Request) {
-	raw, err := os.ReadFile(confPath)
+	raw, err := os.ReadFile(confFile)
 	if err != nil {
 		jsonError(rw, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(rw, http.StatusOK, configResponse{
-		Path:     confPath,
+		Path:     confFile,
 		Raw:      string(raw),
 		Sections: parseConfigForm(string(raw)),
 	})
@@ -590,7 +590,7 @@ func (w *webUI) handlePutConfig(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	current, err := os.ReadFile(confPath)
+	current, err := os.ReadFile(confFile)
 	if err != nil {
 		jsonError(rw, http.StatusInternalServerError, err.Error())
 		return
@@ -618,14 +618,14 @@ func (w *webUI) handlePutConfig(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := writeFileAtomic(confPath, []byte(updated)); err != nil {
+	if err := writeFileAtomic(confFile, []byte(updated)); err != nil {
 		jsonError(rw, http.StatusInternalServerError, "unable to save configuration: "+err.Error())
 		return
 	}
 	fmt.Printf("   Configuration saved via web interface\n")
 
 	writeJSON(rw, http.StatusOK, configResponse{
-		Path:     confPath,
+		Path:     confFile,
 		Raw:      updated,
 		Sections: parseConfigForm(updated),
 		Warnings: warnings,
