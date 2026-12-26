@@ -3,8 +3,12 @@
 #### latest
 
 - webui: new web interface (`--webui`) with a webhook queue for multiple NZBLNKs, progress of the current scan and configuration editing in the browser (new config section `[WEBUI]`)
-- general: fix: goroutines of the NNTP pool monitoring are no longer leaked on every direct search
-- directsearch: fix: better handling of overview timeouts and cancellation
+- directsearch: new, much faster search engine, based on [nzblnk-turbo](https://github.com/baunauhau/nzblnk-turbo) by baunauhau:
+  - reads only the subjects (compressed if the server supports it) instead of the full overview of every message
+  - starts at the date of the NZBLNK, scans outward and stops as soon as the post is complete
+  - samples large time windows to find large posts early, searches the smallest group first and takes over slow requests
+  - remembers where dates and post names were seen in a group, for later searches
+  - new config parameters `stop_when_complete`, `compression`, `cache` and `cache_max_mb`; `step`, `overview_timeout`, `overview_retries`, `boundaries_scanner_step` and `boundaries_scanner_tolerance` are no longer used (and ignored)
 - general: update dependencies and Go version to 1.26.0
 
 #### v0.3.3

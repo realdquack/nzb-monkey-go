@@ -16,6 +16,8 @@ Differences are that in the configuration file, 'directsearch' can be enabled as
 
 See the [NZB Monkey Go Wiki](https://github.com/Tensai75/nzb-monkey-go/wiki) for further information regarding installation and configuration.
 
+The direct search reads only the compressed subjects of the messages, starts at the date of the NZBLNK and stops as soon as the post is complete. The search engine is based on [nzblnk-turbo](https://github.com/baunauhau/nzblnk-turbo) by baunauhau (MIT license, see `internal/LICENSE`).
+
 Note that directsearch requires the NZBLNK to include the news groups (parameter 'g') and an additional parameter for the date ('d') when the post was uploaded to the Usenet.
 Parameter 'd' can be provided either in the format 'DD.MM.YYYY' or as an unix timestamp.
 

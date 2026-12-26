@@ -90,24 +90,23 @@ type Easynews struct {
 }
 
 type DirectSearch struct {
-	Host                       string `ini:"host"`
-	Port                       int    `ini:"port"`
-	SSL                        bool   `ini:"ssl"`
-	Username                   string `ini:"username"`
-	Password                   string `ini:"password"`
-	Connections                int    `ini:"connections"`
-	Hours                      int    `ini:"hours"`
-	ForwardHours               int    `ini:"forward_hours"`
-	Step                       int    `ini:"step"`
-	OverviewTimeout            int    `ini:"overview_timeout"`
-	OverviewRetries            int    `ini:"overview_retries"`
-	Skip                       bool   `ini:"skip"`
-	FirstGroupOnly             bool   `ini:"first_group_only"`
-	UseANSICodes               bool   `ini:"use_ansi_codes"`
-	ShowCounter                bool   `ini:"show_counter"`
-	OneInstanceOnly            bool   `ini:"one_instance_only"`
-	BoundariesScannerStep      int    `ini:"boundaries_scanner_step"`
-	BoundariesScannerTolerance int    `ini:"boundaries_scanner_tolerance"`
+	Host             string `ini:"host"`
+	Port             int    `ini:"port"`
+	SSL              bool   `ini:"ssl"`
+	Username         string `ini:"username"`
+	Password         string `ini:"password"`
+	Connections      int    `ini:"connections"`
+	Hours            int    `ini:"hours"`
+	ForwardHours     int    `ini:"forward_hours"`
+	Skip             bool   `ini:"skip"`
+	FirstGroupOnly   bool   `ini:"first_group_only"`
+	UseANSICodes     bool   `ini:"use_ansi_codes"`
+	ShowCounter      bool   `ini:"show_counter"`
+	OneInstanceOnly  bool   `ini:"one_instance_only"`
+	StopWhenComplete bool   `ini:"stop_when_complete"`
+	Compression      bool   `ini:"compression"`
+	Cache            bool   `ini:"cache"`
+	CacheMaxMB       int    `ini:"cache_max_mb"`
 }
 
 type WebUI struct {
@@ -160,19 +159,18 @@ func parseConfig(source any, warn func(string, ...any)) (Configuration, error) {
 
 	c := Configuration{
 		Directsearch: DirectSearch{
-			Connections:                20,
-			Hours:                      12,
-			ForwardHours:               12,
-			Step:                       20000,
-			OverviewTimeout:            5,
-			OverviewRetries:            3,
-			Skip:                       true,
-			FirstGroupOnly:             false,
-			UseANSICodes:               true,
-			ShowCounter:                true,
-			OneInstanceOnly:            true, // Default must stay aligned with the generated config's one_instance_only value.
-			BoundariesScannerStep:      500,
-			BoundariesScannerTolerance: 30,
+			Connections:      20,
+			Hours:            12,
+			ForwardHours:     12,
+			Skip:             true,
+			FirstGroupOnly:   false,
+			UseANSICodes:     true,
+			ShowCounter:      true,
+			OneInstanceOnly:  true, // Default must stay aligned with the generated config's one_instance_only value.
+			StopWhenComplete: true,
+			Compression:      true,
+			Cache:            true,
+			CacheMaxMB:       500,
 		},
 		Webui: WebUI{
 			Host:    "127.0.0.1",
