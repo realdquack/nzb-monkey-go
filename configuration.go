@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,24 +90,32 @@ type Easynews struct {
 }
 
 type DirectSearch struct {
-	Host                       string `ini:"host"`
-	Port                       int    `ini:"port"`
-	SSL                        bool   `ini:"ssl"`
-	Username                   string `ini:"username"`
-	Password                   string `ini:"password"`
-	Connections                int    `ini:"connections"`
-	Hours                      int    `ini:"hours"`
-	ForwardHours               int    `ini:"forward_hours"`
-	Step                       int    `ini:"step"`
-	OverviewTimeout            int    `ini:"overview_timeout"`
-	OverviewRetries            int    `ini:"overview_retries"`
-	Skip                       bool   `ini:"skip"`
-	FirstGroupOnly             bool   `ini:"first_group_only"`
-	UseANSICodes               bool   `ini:"use_ansi_codes"`
-	ShowCounter                bool   `ini:"show_counter"`
-	OneInstanceOnly            bool   `ini:"one_instance_only"`
-	BoundariesScannerStep      int    `ini:"boundaries_scanner_step"`
-	BoundariesScannerTolerance int    `ini:"boundaries_scanner_tolerance"`
+	Host             string `ini:"host"`
+	Port             int    `ini:"port"`
+	SSL              bool   `ini:"ssl"`
+	Username         string `ini:"username"`
+	Password         string `ini:"password"`
+	Connections      int    `ini:"connections"`
+	Hours            int    `ini:"hours"`
+	ForwardHours     int    `ini:"forward_hours"`
+	Skip             bool   `ini:"skip"`
+	FirstGroupOnly   bool   `ini:"first_group_only"`
+	UseANSICodes     bool   `ini:"use_ansi_codes"`
+	ShowCounter      bool   `ini:"show_counter"`
+	OneInstanceOnly  bool   `ini:"one_instance_only"`
+	StopWhenComplete bool   `ini:"stop_when_complete"`
+	Compression      bool   `ini:"compression"`
+	Cache            bool   `ini:"cache"`
+	CacheMaxMB       int    `ini:"cache_max_mb"`
+}
+
+type WebUI struct {
+	Host     string `ini:"host"`
+	Port     int    `ini:"port"`
+	Username string `ini:"username"`
+	Password string `ini:"password"`
+	ApiKey   string `ini:"api_key"`
+	History  int    `ini:"history"`
 }
 
 // configuration structure
@@ -121,6 +130,7 @@ type Configuration struct {
 	Searchengines []string           `ini:"-"` // will hold the search engines
 	Easynews      Easynews           `ini:"EASYNEWS"`
 	Directsearch  DirectSearch       `ini:"DIRECTSEARCH"`
+	Webui         WebUI              `ini:"WEBUI"`
 }
 
 // global configuration variable
@@ -128,45 +138,67 @@ var (
 	conf Configuration
 )
 
-func loadConfig() {
+// loadConfig loads the configuration file into the global conf variable.
+func loadConfig() error {
+	c, err := parseConfig(confPath, Log.Warn)
+	if err != nil {
+		return err
+	}
+	conf = c
 
-	conf = Configuration{
+	// check debug parameter
+	if !args.Debug {
+		args.Debug = conf.General.Debug
+	}
+	return nil
+}
+
+// parseConfig parses and validates a configuration from source (a file path or []byte).
+// Non-fatal problems are reported through warn.
+func parseConfig(source any, warn func(string, ...any)) (Configuration, error) {
+
+	c := Configuration{
 		Directsearch: DirectSearch{
-			Connections:                20,
-			Hours:                      12,
-			ForwardHours:               12,
-			Step:                       20000,
-			OverviewTimeout:            5,
-			OverviewRetries:            3,
-			Skip:                       true,
-			FirstGroupOnly:             false,
-			UseANSICodes:               true,
-			ShowCounter:                true,
-			OneInstanceOnly:            true, // Default must stay aligned with the generated config's one_instance_only value.
-			BoundariesScannerStep:      500,
-			BoundariesScannerTolerance: 30,
+			Connections:      20,
+			Hours:            12,
+			ForwardHours:     12,
+			Skip:             true,
+			FirstGroupOnly:   false,
+			UseANSICodes:     true,
+			ShowCounter:      true,
+			OneInstanceOnly:  true, // Default must stay aligned with the generated config's one_instance_only value.
+			StopWhenComplete: true,
+			Compression:      true,
+			Cache:            true,
+			CacheMaxMB:       500,
+		},
+		Webui: WebUI{
+			Host:    "127.0.0.1",
+			Port:    7999,
+			History: 50,
 		},
 	}
 
 	iniOption := ini.LoadOptions{
 		IgnoreInlineComment: true,
 	}
-	cfg, err := ini.LoadSources(iniOption, confFile)
+	cfg, err := ini.LoadSources(iniOption, source)
 	if err != nil {
-		Log.Error("Unable to load configuration file '%s': %s", confFile, err.Error())
-		exit(1)
+		if path, ok := source.(string); ok {
+			return c, fmt.Errorf("Unable to load configuration file '%s': %s", path, err.Error())
+		}
+		return c, fmt.Errorf("Unable to load configuration: %s", err.Error())
 	}
 
-	err = cfg.MapTo(&conf)
+	err = cfg.MapTo(&c)
 	if err != nil {
-		Log.Error("Unable to parse configuration file: %s", err.Error())
-		exit(1)
+		return c, fmt.Errorf("Unable to parse configuration file: %s", err.Error())
 	}
 
 	// load categories
 	if cfg.HasSection("CATEGORIZER") {
 		for _, key := range cfg.Section("CATEGORIZER").Keys() {
-			conf.Categories = append(conf.Categories, struct {
+			c.Categories = append(c.Categories, struct {
 				name  string
 				regex string
 			}{name: key.Name(), regex: key.Value()})
@@ -180,7 +212,7 @@ func loadConfig() {
 			if _, ok := searchEngines[key.Name()]; ok {
 				value, err := strconv.Atoi(key.Value())
 				if err != nil {
-					Log.Warn("Unknown value for searchengine '%s' in configuration file: %s", key.Name(), key.Value())
+					warn("Unknown value for searchengine '%s' in configuration file: %s", key.Name(), key.Value())
 				} else {
 					if value != 0 {
 						searchengines[key.Name()] = value
@@ -188,15 +220,14 @@ func loadConfig() {
 				}
 			} else {
 				if key.Name() == "binsearch_alternative" || key.Name() == "nzbindex_beta" {
-					Log.Warn("Searchengine '%s' is no longer available", key.Name())
+					warn("Searchengine '%s' is no longer available", key.Name())
 				} else {
-					Log.Warn("Unknown searchengine '%s' in configuration file", key.Name())
+					warn("Unknown searchengine '%s' in configuration file", key.Name())
 				}
 			}
 		}
 		if len(searchengines) == 0 {
-			Log.Error("No searchengine set in configuration file")
-			exit(1)
+			return c, fmt.Errorf("No searchengine set in configuration file")
 		}
 		// sort the searchengines
 		engines := make([]string, 0, len(searchengines))
@@ -206,26 +237,21 @@ func loadConfig() {
 		sort.SliceStable(engines, func(i, j int) bool {
 			return searchengines[engines[i]] < searchengines[engines[j]]
 		})
-		// add the searchengines to the config
-		conf.Searchengines = engines
-	}
-
-	// check debug parameter
-	if !args.Debug {
-		args.Debug = conf.General.Debug
+		// add the searchengines to the configonfig
+		c.Searchengines = engines
 	}
 
 	// check target parameter
-	for target := range strings.SplitSeq(conf.General.Target, ",") {
+	for target := range strings.SplitSeq(c.General.Target, ",") {
 		target = strings.TrimSpace(target)
 		if _, ok := targets[target]; ok {
-			conf.General.Targets = append(conf.General.Targets, target)
+			c.General.Targets = append(c.General.Targets, target)
 		} else {
-			Log.Warn("Undefined target '%s'", target)
+			warn("Undefined target '%s'", target)
 		}
 	}
-	if len(conf.General.Targets) == 0 {
-		Log.Error("Configuration error: no valid targets")
-		exit(1)
+	if len(c.General.Targets) == 0 {
+		return c, fmt.Errorf("Configuration error: no valid targets")
 	}
+	return c, nil
 }

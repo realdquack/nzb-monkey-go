@@ -154,18 +154,22 @@ ssl = false
 username = ""
 # Your usenet account password
 password = ""
-# Number of connections to use for the overview requests (default = 20)
+# Number of connections to use for the search (default = 20)
 connections = 20
 # Number of hours to search backward from the provided date (default = 12)
 hours = 12
 # Number of hours to search forward from the provided date (default = 12)
 forward_hours = 12
-# Number of articles to read per overview request (default = 20000)
-step = 20000
-# Timeout in seconds for overview requests (default = 5)
-overview_timeout = 5
-# Number of retries for overview requests (default = 3)
-overview_retries = 3
+# Stop as soon as a complete post has been found (default = true)
+# (false = always scan the whole time window, which is much slower)
+stop_when_complete = true
+# Ask the server for compressed answers, ignored if it does not support them (default = true)
+compression = true
+# Remember in the user's cache directory where dates and post names were seen in a group,
+# so that later searches in the same groups are faster (default = true)
+cache = true
+# Size limit for the remembered post names in MB (default = 500)
+cache_max_mb = 500
 # Skip direct search when using best_nzb and a good NZB file has already been found
 skip = true
 # Search only in the first group if several groups are provided
@@ -178,5 +182,20 @@ show_counter = true
 # Only allow one instance of the direct search to run at the same time
 # (prevents too many connection errors if more than one search is started at the same time)
 one_instance_only = true
+
+# Settings for the web interface (start nzb-monkey-go with --webui)
+[WEBUI]
+# Address to listen on. Use "0.0.0.0" to make the web interface reachable from other devices
+# (if you do, set a username and password!)
+host = "127.0.0.1"
+# Port to listen on
+port = 7999
+# Username and password for the web interface (basic auth, leave empty to disable)
+username = ""
+password = ""
+# API key for webhooks (pass as header "X-Api-Key" or as query parameter "apikey", leave empty to disable)
+api_key = ""
+# Number of finished jobs to keep in the history
+history = 50
 `, "\n")
 }

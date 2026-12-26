@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NZB Monkey Go</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --accent: #c98a12; --accent-soft: #fbf1dd; --ok: #1f8a4c; --warn: #b7791f; --err: #c53030;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --panel: #1c2028; --text: #e4e7ee; --muted: #8d95a6; --line: #2c323d;
+      --accent: #e8a93a; --accent-soft: #3a2f1a; --ok: #4cc38a; --warn: #e3b341; --err: #f47067;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 24px; padding: 0 24px; height: 56px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+  header h1 small { color: var(--muted); font-weight: normal; margin-left: 6px; }
+  nav { display: flex; gap: 4px; height: 100%; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; padding: 0 12px; cursor: pointer; }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .spacer { flex: 1; }
+  textarea, input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; }
+  textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
+  textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+  button.btn:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.small { padding: 2px 9px; font-size: 12.5px; text-transform: none; letter-spacing: 0; }
+  button.danger:hover { border-color: var(--err); color: var(--err); }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .hidden { display: none !important; }
+  .msg { font-size: 13px; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); } .msg.warn { color: var(--warn); }
+  details.help { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  details.help pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 12px; }
+
+  .current-title { font-size: 17px; font-weight: 600; word-break: break-word; }
+  .current-header { color: var(--muted); font-family: var(--mono); font-size: 12px; word-break: break-all; margin-top: 2px; }
+  .phase { margin-top: 14px; font-size: 13px; }
+  .bar { height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 8px 0 6px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s ease; }
+  .bar.indeterminate > div { width: 30%; animation: slide 1.3s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .log { margin-top: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; max-height: 260px; overflow-y: auto; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  .log .error { color: var(--err); } .log .warn { color: var(--warn); } .log .success { color: var(--ok); }
+  .empty { color: var(--muted); padding: 6px 0; }
+
+  ul.jobs { list-style: none; margin: 0; padding: 0; }
+  ul.jobs > li { border-top: 1px solid var(--line); padding: 9px 0; }
+  ul.jobs > li:first-child { border-top: 0; }
+  .job { display: flex; align-items: center; gap: 12px; }
+  .job .info { flex: 1; min-width: 0; }
+  .job .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job.clickable { cursor: pointer; }
+  .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); min-width: 76px; text-align: center; }
+  .badge.done { color: var(--ok); border-color: currentColor; }
+  .badge.failed { color: var(--err); border-color: currentColor; }
+  .badge.queued { color: var(--accent); border-color: currentColor; }
+
+  .settings-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { font: inherit; border: 0; background: var(--panel); color: var(--muted); padding: 5px 12px; cursor: pointer; }
+  .seg button.active { background: var(--accent-soft); color: var(--text); }
+  .cfg-section h3 { font-size: 14px; margin: 0 0 2px; font-family: var(--mono); }
+  .cfg-section > p { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; white-space: pre-line; }
+  .field { display: grid; grid-template-columns: 220px 1fr; gap: 4px 16px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; }
+  .field label { font-family: var(--mono); font-size: 12.5px; padding-top: 7px; word-break: break-all; }
+  .field .help { grid-column: 2; font-size: 12px; color: var(--muted); white-space: pre-line; }
+  .field input[type=checkbox] { width: 18px; height: 18px; margin: 7px 0 0; accent-color: var(--accent); }
+  .pw { display: flex; gap: 6px; }
+  .field.changed label { color: var(--accent); }
+  .save-bar { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 20px; display: flex; gap: 12px; align-items: center; box-shadow: 0 -6px 18px rgba(0,0,0,.06); }
+  .save-bar .msg { flex: 1; }
+  #raw-editor { min-height: 60vh; }
+  #cfg-form { display: grid; gap: 20px; }
+  @media (max-width: 640px) {
+    header { gap: 12px; padding: 0 14px; } main { padding: 14px; }
+    .field { grid-template-columns: 1fr; } .field .help { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>NZB Monkey Go<small id="version"></small></h1>
+  <nav>
+    <button data-tab="queue" class="active">Queue</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+
+<main id="tab-queue">
+  <section class="card">
+    <h2>Add NZBLNKs</h2>
+    <textarea id="links" rows="3" placeholder="nzblnk://?t=Title&amp;h=Header&amp;p=Password&amp;g=alt.binaries.example&amp;d=24.12.2026&#10;One NZBLNK per line"></textarea>
+    <div class="row" style="margin-top:10px">
+      <input id="category" placeholder="Category (optional)" style="max-width:240px">
+      <button class="btn primary" id="add">Add to queue</button>
+      <span class="msg" id="add-msg"></span>
+    </div>
+    <details class="help">
+      <summary>Webhook</summary>
+      <p>Send NZBLNKs to <code>POST /api/queue</code> as JSON, form data or plain text (one per line):</p>
+      <pre id="webhook-example"></pre>
+      <p>If an API key is set in the <code>[WEBUI]</code> section, send it as header <code>X-Api-Key</code> or as query parameter <code>apikey</code>.</p>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Current scan<span class="spacer"></span><button class="btn small danger hidden" id="cancel">Cancel</button></h2>
+    <div id="current-empty" class="empty">Idle. Waiting for NZBLNKs.</div>
+    <div id="current" class="hidden">
+      <div class="current-title" id="cur-title"></div>
+      <div class="current-header" id="cur-header"></div>
+      <div class="phase" id="cur-phase"></div>
+      <div class="bar" id="cur-bar"><div></div></div>
+      <div class="stats" id="cur-stats"></div>
+      <div class="log" id="cur-log"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Queue <span id="queue-count" class="muted"></span></h2>
+    <ul class="jobs" id="queue"></ul>
+  </section>
+
+  <section class="card">
+    <h2>History<span class="spacer"></span><button class="btn small" id="clear-history">Clear</button></h2>
+    <ul class="jobs" id="history"></ul>
+  </section>
+</main>
+
+<main id="tab-settings" class="hidden">
+  <section class="card">
+    <div class="settings-bar">
+      <div class="seg"><button data-mode="form" class="active">Form</button><button data-mode="raw">Raw file</button></div>
+      <span class="muted mono" id="cfg-path"></span>
+    </div>
+    <p class="muted" style="margin:12px 0 0;font-size:13px">Changes apply to the next job. Changes to <code>[WEBUI]</code> require a restart. Use the raw editor to add keys, e.g. categories.</p>
+  </section>
+  <div id="cfg-form"></div>
+  <section class="card hidden" id="cfg-raw"><textarea id="raw-editor" spellcheck="false"></textarea></section>
+  <div class="save-bar">
+    <span class="msg" id="cfg-msg"></span>
+    <button class="btn" id="cfg-reload">Discard</button>
+    <button class="btn primary" id="cfg-save">Save</button>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// h creates an element. Strings become text nodes, so untrusted content is never parsed as HTML.
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+// ---------- API ----------
+async function api(method, path, body, contentType) {
+  const headers = {};
+  const key = localStorage.getItem("nzbm-apikey");
+  if (key) headers["X-Api-Key"] = key;
+  if (body !== undefined) headers["Content-Type"] = contentType || "application/json";
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : (typeof body === "string" ? body : JSON.stringify(body)) });
+  if (res.status === 401 && !res.headers.get("WWW-Authenticate")) {
+    const entered = prompt("API key for NZB Monkey Go:");
+    if (entered) { localStorage.setItem("nzbm-apikey", entered); return api(method, path, body, contentType); }
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error((data && (data.error || (data.errors || []).join("\n"))) || res.statusText);
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+function setMsg(el, text, kind) { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); }
+
+// ---------- tabs ----------
+let activeTab = "queue";
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+function showTab(tab) {
+  activeTab = tab;
+  history.replaceState(null, "", tab === "queue" ? location.pathname : "#" + tab);
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $("tab-queue").classList.toggle("hidden", tab !== "queue");
+  $("tab-settings").classList.toggle("hidden", tab !== "settings");
+  if (tab === "settings" && !config) loadConfig();
+  if (tab === "queue") refresh();
+}
+
+// ---------- formatting ----------
+const num = (n) => Math.round(n).toLocaleString();
+function duration(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60;
+  return hh ? `${hh}h ${mm}m` : mm ? `${mm}m ${String(ss).padStart(2, "0")}s` : `${ss}s`;
+}
+const time = (iso) => new Date(iso).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+
+// ---------- queue tab ----------
+$("webhook-example").textContent =
+  `curl -X POST ${location.origin}/api/queue \\\n  -H "Content-Type: application/json" \\\n  -d '{"nzblnks": ["nzblnk://?t=...&h=..."], "category": "movies"}'`;
+
+$("add").addEventListener("click", async () => {
+  const text = $("links").value.trim();
+  if (!text) return;
+  try {
+    const res = await api("POST", "/api/queue", { nzblnks: text.split(/\r?\n/), category: $("category").value.trim() });
+    const n = res.queued.length;
+    setMsg($("add-msg"), `${n} NZBLNK${n === 1 ? "" : "s"} queued` + (res.errors ? ` · ${res.errors.length} invalid` : ""), res.errors ? "warn" : "ok");
+    $("links").value = res.errors ? res.errors.map((e) => e.replace(/: [^:]*$/, "")).join("\n") : "";
+    refresh();
+  } catch (e) {
+    setMsg($("add-msg"), e.message, "err");
+  }
+});
+
+$("cancel").addEventListener("click", async () => {
+  if (currentId && confirm("Cancel the running scan?")) { await api("DELETE", "/api/jobs/" + currentId).catch(alert); refresh(); }
+});
+$("clear-history").addEventListener("click", async () => { await api("DELETE", "/api/history").catch(alert); refresh(); });
+
+let currentId = null, lastLogKey = "";
+const expanded = new Set();
+
+function renderCurrent(job) {
+  $("current-empty").classList.toggle("hidden", !!job);
+  $("current").classList.toggle("hidden", !job);
+  $("cancel").classList.toggle("hidden", !job);
+  currentId = job ? job.id : null;
+  if (!job) return;
+  const p = job.progress || {};
+  $("cur-title").textContent = job.title;
+  $("cur-header").textContent = job.header !== job.title ? job.header : "";
+  $("cur-phase").replaceChildren(
+    p.engine ? h("b", null, p.engine) : "Starting …",
+    p.group ? h("span", { class: "muted" }, " · " + p.group) : null,
+    p.phase ? h("span", null, " · " + p.phase) : null);
+  const bar = $("cur-bar");
+  bar.classList.toggle("indeterminate", !p.determinate);
+  bar.firstElementChild.style.width = p.determinate ? p.percent.toFixed(1) + "%" : "";
+  const stats = [];
+  const stat = (label, value) => stats.push(h("span", null, label + " ", h("b", null, value)));
+  if (p.determinate) {
+    stat("", p.percent.toFixed(1) + " %");
+    stat("", `${num(p.current)} / ${num(p.total)}`);
+    if (p.rate) stat("", num(p.rate) + " /s");
+    if (p.remaining) stat("ETA", duration(p.remaining));
+  }
+  if (job.started) stat("Running for", duration((Date.now() - new Date(job.started)) / 1000));
+  $("cur-stats").replaceChildren(...stats);
+
+  // only re-render the log if it changed, and keep the scroll position unless at the bottom
+  const log = job.log || [];
+  const key = job.id + ":" + log.length + ":" + (log.length ? log[log.length - 1].time : "");
+  if (key !== lastLogKey) {
+    lastLogKey = key;
+    const el = $("cur-log");
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+    el.replaceChildren(...log.map((l) => h("div", { class: l.type }, l.text)));
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  }
+}
+
+function renderQueue(jobs) {
+  $("queue-count").textContent = jobs.length ? `(${jobs.length})` : "";
+  $("queue").replaceChildren(...(jobs.length ? jobs.map((j) => h("li", null, h("div", { class: "job" },
+    h("span", { class: "badge queued" }, "queued"),
+    h("div", { class: "info" }, h("div", { class: "title", title: j.title }, j.title),
+      h("div", { class: "sub" }, (j.category ? `[${j.category}] ` : "") + j.header)),
+    h("button", { class: "btn small danger", onclick: async () => { await api("DELETE", "/api/jobs/" + j.id).catch(alert); refresh(); } }, "Remove")
+  ))) : [h("li", { class: "empty" }, "No queued NZBLNKs.")]));
+}
+
+function renderHistory(jobs) {
+  $("history").replaceChildren(...(jobs.length ? jobs.map((j) => {
+    const took = j.started && j.finished ? duration((new Date(j.finished) - new Date(j.started)) / 1000) : "";
+    const li = h("li", null, h("div", { class: "job clickable", onclick: () => toggleLog(j.id, li) },
+      h("span", { class: "badge " + j.status }, j.status),
+      h("div", { class: "info" }, h("div", { class: "title", title: j.title }, j.title),
+        h("div", { class: "sub" }, [j.finished ? time(j.finished) : "", took, j.error].filter(Boolean).join(" · "))),
+      h("button", { class: "btn small", onclick: async (ev) => { ev.stopPropagation(); await api("DELETE", "/api/jobs/" + j.id).catch(alert); refresh(); } }, "Remove")
+    ));
+    if (expanded.has(j.id)) showLog(j.id, li);
+    return li;
+  }) : [h("li", { class: "empty" }, "No finished jobs yet.")]));
+}
+
+const logCache = new Map();
+async function showLog(id, li) {
+  let job = logCache.get(id);
+  if (!job) { job = await api("GET", "/api/jobs/" + id).catch(() => null); if (!job) return; logCache.set(id, job); }
+  if (!li.isConnected || li.querySelector(".log")) return;
+  li.append(h("div", { class: "log" }, h("div", { class: "muted" }, job.nzblnk), ...(job.log || []).map((l) => h("div", { class: l.type }, l.text))));
+}
+function toggleLog(id, li) {
+  const open = li.querySelector(".log");
+  if (open) { open.remove(); expanded.delete(id); } else { expanded.add(id); showLog(id, li); }
+}
+
+let historyKey = "", queueKey = "";
+async function refresh() {
+  try {
+    const s = await api("GET", "/api/status");
+    $("version").textContent = s.version || "";
+    renderCurrent(s.current);
+    const qk = JSON.stringify(s.queue);
+    if (qk !== queueKey) { queueKey = qk; renderQueue(s.queue); }
+    const hk = s.history.map((j) => j.id + j.status).join();
+    if (hk !== historyKey) { historyKey = hk; renderHistory(s.history); }
+  } catch (e) {
+    $("cur-phase").textContent = "Connection lost: " + e.message;
+  }
+}
+setInterval(() => { if (activeTab === "queue" && !document.hidden) refresh(); }, 1000);
+
+// ---------- settings tab ----------
+let config = null, mode = "form";
+const changes = {};
+
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+  if (Object.keys(changes).length && !confirm("Discard unsaved changes in the form?")) return;
+  mode = b.dataset.mode;
+  document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("active", x === b));
+  renderConfig();
+}));
+
+async function loadConfig() {
+  try { config = await api("GET", "/api/config"); renderConfig(); setMsg($("cfg-msg"), ""); }
+  catch (e) { setMsg($("cfg-msg"), e.message, "err"); }
+}
+
+function renderConfig() {
+  for (const k in changes) delete changes[k];
+  $("cfg-path").textContent = config.path;
+  $("cfg-form").classList.toggle("hidden", mode !== "form");
+  $("cfg-raw").classList.toggle("hidden", mode !== "raw");
+  $("raw-editor").value = config.raw;
+  $("cfg-form").replaceChildren(...config.sections.filter((s) => s.keys.length).map((s) =>
+    h("section", { class: "card cfg-section" },
+      h("h3", null, `[${s.name}]`),
+      s.help ? h("p", null, s.help) : null,
+      ...s.keys.map((k) => field(s.name, k)))));
+}
+
+function field(section, k) {
+  const id = `f-${section}-${k.name}`;
+  const wrap = h("div", { class: "field" });
+  const change = (value) => {
+    (changes[section] ||= {})[k.name] = value;
+    if (value === k.value) { delete changes[section][k.name]; if (!Object.keys(changes[section]).length) delete changes[section]; }
+    wrap.classList.toggle("changed", value !== k.value);
+    setMsg($("cfg-msg"), Object.keys(changes).length ? "Unsaved changes" : "", "warn");
+  };
+  let input;
+  if (k.type === "bool") {
+    input = h("input", { type: "checkbox", id, onchange: (e) => change(e.target.checked ? "true" : "false") });
+    input.checked = k.value === "true";
+  } else if (k.type === "select") {
+    input = h("select", { id, onchange: (e) => change(e.target.value) },
+      ...[...new Set([k.value, ...k.options])].map((o) => h("option", { value: o, selected: o === k.value }, o)));
+  } else {
+    const box = h("input", { id, type: k.type === "password" ? "password" : k.type === "number" ? "number" : "text", step: "any", autocomplete: "off", oninput: (e) => change(e.target.value) });
+    box.value = k.value;
+    input = k.type === "password"
+      ? h("div", { class: "pw" }, box, h("button", { class: "btn small", type: "button", onclick: (e) => { box.type = box.type === "password" ? "text" : "password"; e.target.textContent = box.type === "password" ? "Show" : "Hide"; } }, "Show"))
+      : box;
+  }
+  wrap.append(h("label", { for: id }, k.name), input);
+  if (k.help) wrap.append(h("div", { class: "help" }, k.help));
+  return wrap;
+}
+
+$("cfg-reload").addEventListener("click", loadConfig);
+$("cfg-save").addEventListener("click", async () => {
+  const body = mode === "raw" ? { raw: $("raw-editor").value } : { values: changes };
+  if (mode === "form" && !Object.keys(changes).length) { setMsg($("cfg-msg"), "Nothing to save"); return; }
+  try {
+    config = await api("PUT", "/api/config", body);
+    renderConfig();
+    setMsg($("cfg-msg"), config.warnings ? "Saved with warnings: " + config.warnings.join("; ") : "Saved. Changes apply to the next job.", config.warnings ? "warn" : "ok");
+  } catch (e) {
+    setMsg($("cfg-msg"), "Not saved: " + e.message, "err");
+  }
+});
+showTab(location.hash === "#settings" ? "settings" : "queue");
+window.addEventListener("beforeunload", (e) => { if (Object.keys(changes).length) e.preventDefault(); });
+</script>
+</body>
+</html>

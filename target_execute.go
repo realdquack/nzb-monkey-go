@@ -43,8 +43,28 @@ func execute_push(nzb string, category string) error {
 		return err
 	}
 
-	if err := ensureDirectory(path); err != nil {
-		return fmt.Errorf("unable to save NZB file: %w", err)
+	if _, err := os.Stat(path); os.IsNotExist(err) && !interactive {
+		Log.Info("Creating path '%s' ...", path)
+		if err := os.MkdirAll(path, os.ModePerm); err != nil {
+			return fmt.Errorf("unable to save NZB file: error creating path '%s': %s", path, err.Error())
+		}
+	} else if os.IsNotExist(err) {
+		Log.Warn("Path '%s' does not exist", path)
+		for {
+			fmt.Printf("   Creating path '%s'? (y/N): ", path)
+			str := inputReader()
+			if str == "y" || str == "Y" {
+				fmt.Println()
+				Log.Info("Creating path '%s' ...", path)
+				if err := os.MkdirAll(path, os.ModePerm); err != nil {
+					return fmt.Errorf("unable to save NZB file: error creating path '%s': %s", path, err.Error())
+				}
+				break
+
+			} else if str == "N" {
+				return fmt.Errorf("unable to save NZB file: path '%s' does not exist", path)
+			}
+		}
 	}
 
 	// clean up files before writing new one
